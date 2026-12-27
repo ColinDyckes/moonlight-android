@@ -26,6 +26,8 @@ jobs:
             app/src/main/java/com/limelight/preferences/TwoFingerDragMode.java \
             app/src/main/java/com/limelight/ui/StreamPanZoomHandler.java
           java -cp /tmp/gesture-test-classes GestureTest
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
       - name: Install Android toolchain
         run: |
           set +o pipefail
