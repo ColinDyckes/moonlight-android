@@ -320,7 +320,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         quickMenuCursorModeButton = findViewById(R.id.quickMenuCursorModeButton);
         statsOverlayVisible = prefConfig.enablePerfOverlay;
         if (prefConfig.enablePanZoom) {
-            panZoomHandler = new StreamPanZoomHandler(this, streamView);
+            panZoomHandler = new StreamPanZoomHandler(this, streamView, prefConfig.twoFingerDragMode);
 
             // The cursor-following viewport needs to know exactly where the
             // cursor is, which only the client-authoritative absolute mouse
@@ -2774,9 +2774,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     return true;
                 }
 
-                // Outside of navigation mode, pinches still zoom: claim gestures
-                // where the fingers move apart or together, while two-finger
-                // scrolls and taps pass through unchanged
+                // Outside navigation mode, pinches still zoom. Parallel two-finger
+                // movement pans locally or scrolls the host according to the setting.
                 if (panZoomHandler != null) {
                     switch (panZoomHandler.filterImplicitGesture(event)) {
                         case StreamPanZoomHandler.IMPLICIT_CLAIM_STARTED:

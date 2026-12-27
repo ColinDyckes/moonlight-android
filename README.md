@@ -39,7 +39,7 @@ The app installs alongside the official Moonlight app (package `com.limelight.un
 | --- | --- |
 | Pinch | Zoom in or out |
 | Two-finger double-tap | Toggle between full view and 2.5x zoom at that point |
-| Two-finger drag | Scroll |
+| Two-finger drag | Scroll on host (default), pan locally, or automatic (pan when zoomed, scroll otherwise), according to Settings > Input Settings > Two-finger drag |
 | Two-finger tap | Right click |
 | Three-finger tap | Show or hide the soft keyboard |
 

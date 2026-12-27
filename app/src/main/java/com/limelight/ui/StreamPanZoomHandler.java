@@ -6,6 +6,8 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 
+import com.limelight.preferences.TwoFingerDragMode;
+
 /**
  * Handles pinch-to-zoom and pan gestures by transforming the StreamView.
  *
@@ -20,6 +22,7 @@ public class StreamPanZoomHandler {
     private static final float MAX_SCALE = 5.0f;
     private static final float FOLLOW_CURSOR_MARGIN_DP = 48;
     private static final float IMPLICIT_DECISION_SLOP_DP = 24;
+    private static final float IMPLICIT_PAN_SLOP_DP = 12;
 
     // Results of filterImplicitGesture()
     public static final int IMPLICIT_PASS = 0;
@@ -41,23 +44,30 @@ public class StreamPanZoomHandler {
     private final GestureDetector panDetector;
     private final float followCursorMargin;
     private final float implicitDecisionSlop;
+    private final float implicitPanSlop;
+    private final TwoFingerDragMode twoFingerDragMode;
 
     private float scaleFactor = 1.0f;
 
     private int implicitGestureState = GESTURE_IDLE;
+    private boolean implicitPanOnly;
+    private boolean implicitReprime;
+    private float implicitPanStartSpan;
     private long implicitStartTime;
     private float implicitStartSpan, implicitStartFocusX, implicitStartFocusY;
     private float implicitPrevSpan, implicitPrevFocusX, implicitPrevFocusY;
     private long lastTwoFingerTapTime;
     private float lastTwoFingerTapFocusX, lastTwoFingerTapFocusY;
 
-    public StreamPanZoomHandler(Context context, View streamView) {
+    public StreamPanZoomHandler(Context context, View streamView, TwoFingerDragMode twoFingerDragMode) {
         this.streamView = streamView;
+        this.twoFingerDragMode = twoFingerDragMode;
         this.followCursorMargin = FOLLOW_CURSOR_MARGIN_DP * context.getResources().getDisplayMetrics().density;
 
         scaleDetector = new ScaleGestureDetector(context, new ScaleListener());
         panDetector = new GestureDetector(context, new PanListener());
         this.implicitDecisionSlop = IMPLICIT_DECISION_SLOP_DP * context.getResources().getDisplayMetrics().density;
+        this.implicitPanSlop = IMPLICIT_PAN_SLOP_DP * context.getResources().getDisplayMetrics().density;
 
         streamView.setPivotX(0);
         streamView.setPivotY(0);
@@ -79,23 +89,19 @@ public class StreamPanZoomHandler {
         panDetector.onTouchEvent(event);
     }
 
-    // Watches multi-touch gestures outside of navigation mode and claims those
-    // that look like a pinch, so zooming works without switching modes. Returns
-    // IMPLICIT_CLAIM_STARTED when a pinch is first recognized (the caller
-    // should cancel any in-progress touch handling), IMPLICIT_CONSUMED while a
-    // pinch (or an undecided two-finger movement) is in progress, and
-    // IMPLICIT_PASS for everything else.
+    // Watches multi-touch gestures outside navigation mode. Pinches always
+    // zoom; parallel movement can optionally control the local viewport.
+    // IMPLICIT_CLAIM_STARTED tells the caller to cancel in-progress host input.
+    // Once claimed, the gesture is consumed until all fingers are lifted.
     public int filterImplicitGesture(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                implicitGestureState = GESTURE_IDLE;
+                resetImplicitGesture();
                 return IMPLICIT_PASS;
 
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (implicitGestureState == GESTURE_CLAIMED) {
-                    if (event.getPointerCount() == 2) {
-                        primeImplicitPinch(event);
-                    }
+                    implicitReprime = true;
                     return IMPLICIT_CONSUMED;
                 }
                 if (implicitGestureState == GESTURE_IDLE && event.getPointerCount() == 2) {
@@ -127,10 +133,27 @@ public class StreamPanZoomHandler {
                         primeImplicitPinch(event);
                         return IMPLICIT_CLAIM_STARTED;
                     }
-                    else if (focusDelta > implicitDecisionSlop * 1.5f && focusDelta > spanDelta * 2) {
-                        // Fingers moving together: this is a scroll
-                        implicitGestureState = GESTURE_REJECTED;
-                        return IMPLICIT_PASS;
+                    else {
+                        boolean localPan = twoFingerDragMode.shouldPan(canPanViewport());
+                        float dragSlop = localPan ? implicitPanSlop : implicitDecisionSlop * 1.5f;
+                        if (focusDelta > dragSlop && focusDelta > spanDelta * 2) {
+                            if (!localPan) {
+                                // Preserve the original host scroll gesture.
+                                implicitGestureState = GESTURE_REJECTED;
+                                return IMPLICIT_PASS;
+                            }
+
+                            // Claim a local pan without requiring a pinch first.
+                            // Apply the movement already made while deciding.
+                            implicitGestureState = GESTURE_CLAIMED;
+                            implicitPanOnly = true;
+                            lastTwoFingerTapTime = 0;
+                            primeImplicitPinch(event);
+                            implicitPanStartSpan = implicitStartSpan;
+                            panBy(pointerFocusX(event) - implicitStartFocusX,
+                                    pointerFocusY(event) - implicitStartFocusY);
+                            return IMPLICIT_CLAIM_STARTED;
+                        }
                     }
 
                     // Hold the gesture back until we know what it is, so a
@@ -138,8 +161,26 @@ public class StreamPanZoomHandler {
                     return IMPLICIT_CONSUMED;
                 }
                 if (implicitGestureState == GESTURE_CLAIMED) {
-                    if (event.getPointerCount() >= 2) {
-                        continueImplicitPinch(event);
+                    if (event.getPointerCount() == 2) {
+                        if (implicitReprime) {
+                            // Pointer membership changed; avoid a jump when resuming.
+                            primeImplicitPinch(event);
+                            implicitPanStartSpan = implicitPrevSpan;
+                            implicitReprime = false;
+                        }
+                        else if (implicitPanOnly &&
+                                Math.abs(pointerSpan(event) - implicitPanStartSpan) <= implicitDecisionSlop) {
+                            // Parallel movement must not scale the view due to
+                            // small variations in finger spacing.
+                            panBy(pointerFocusX(event) - implicitPrevFocusX,
+                                    pointerFocusY(event) - implicitPrevFocusY);
+                            primeImplicitPinch(event);
+                        }
+                        else {
+                            // A deliberate pinch can start after panning.
+                            implicitPanOnly = false;
+                            continueImplicitPinch(event);
+                        }
                     }
                     return IMPLICIT_CONSUMED;
                 }
@@ -147,6 +188,7 @@ public class StreamPanZoomHandler {
 
             case MotionEvent.ACTION_POINTER_UP:
                 if (implicitGestureState == GESTURE_CLAIMED) {
+                    implicitReprime = true;
                     return IMPLICIT_CONSUMED;
                 }
                 if (implicitGestureState == GESTURE_UNDECIDED) {
@@ -173,7 +215,7 @@ public class StreamPanZoomHandler {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 boolean wasClaimed = implicitGestureState == GESTURE_CLAIMED;
-                implicitGestureState = GESTURE_IDLE;
+                resetImplicitGesture();
                 return wasClaimed ? IMPLICIT_CONSUMED : IMPLICIT_PASS;
 
             default:
@@ -183,6 +225,25 @@ public class StreamPanZoomHandler {
 
     public void resetImplicitGesture() {
         implicitGestureState = GESTURE_IDLE;
+        implicitPanOnly = false;
+        implicitReprime = false;
+    }
+
+    private boolean canPanViewport() {
+        View parent = (View) streamView.getParent();
+        if (parent == null || scaleFactor <= MIN_SCALE + 0.01f) {
+            return false;
+        }
+        return streamView.getWidth() * scaleFactor >
+                parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight() ||
+                streamView.getHeight() * scaleFactor >
+                parent.getHeight() - parent.getPaddingTop() - parent.getPaddingBottom();
+    }
+
+    private void panBy(float dx, float dy) {
+        streamView.setX(streamView.getX() + dx);
+        streamView.setY(streamView.getY() + dy);
+        constrainToBounds();
     }
 
     // Toggles between fit-to-screen and a fixed zoom level anchored at the

@@ -149,6 +149,14 @@
             android:title="@string/title_checkbox_enable_pan_zoom"
             android:summary="@string/summary_checkbox_enable_pan_zoom"
             android:defaultValue="false" />
+        <ListPreference
+            android:key="list_two_finger_drag"
+            android:dependency="checkbox_enable_pan_zoom"
+            android:title="@string/title_two_finger_drag"
+            android:summary="@string/summary_two_finger_drag"
+            android:entries="@array/two_finger_drag_names"
+            android:entryValues="@array/two_finger_drag_values"
+            android:defaultValue="scroll" />
     </PreferenceCategory>
     <PreferenceCategory android:title="@string/category_on_screen_controls_settings"
         android:key="category_onscreen_controls">

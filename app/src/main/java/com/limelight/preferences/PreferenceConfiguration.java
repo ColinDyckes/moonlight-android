@@ -69,6 +69,7 @@ public class PreferenceConfiguration {
     private static final String GAMEPAD_MOTION_SENSORS_PREF_STRING = "checkbox_gamepad_motion_sensors";
     private static final String GAMEPAD_MOTION_FALLBACK_PREF_STRING = "checkbox_gamepad_motion_fallback";
     private static final String ENABLE_PAN_ZOOM_PREF_STRING = "checkbox_enable_pan_zoom";
+    private static final String TWO_FINGER_DRAG_PREF_STRING = "list_two_finger_drag";
 
     static final String DEFAULT_RESOLUTION = "1280x720";
     static final String DEFAULT_FPS = "60";
@@ -158,6 +159,7 @@ public class PreferenceConfiguration {
     public boolean gamepadTouchpadAsMouse;
     public boolean gamepadMotionSensorsFallbackToDevice;
     public boolean enablePanZoom;
+    public TwoFingerDragMode twoFingerDragMode;
 
     // Runtime-only state toggled from the in-stream quick menu
     public boolean invertScrollDirection;
@@ -608,6 +610,7 @@ public class PreferenceConfiguration {
         config.gamepadMotionSensors = prefs.getBoolean(GAMEPAD_MOTION_SENSORS_PREF_STRING, DEFAULT_GAMEPAD_MOTION_SENSORS);
         config.gamepadMotionSensorsFallbackToDevice = prefs.getBoolean(GAMEPAD_MOTION_FALLBACK_PREF_STRING, DEFAULT_GAMEPAD_MOTION_FALLBACK);
         config.enablePanZoom = prefs.getBoolean(ENABLE_PAN_ZOOM_PREF_STRING, DEFAULT_ENABLE_PAN_ZOOM);
+        config.twoFingerDragMode = TwoFingerDragMode.fromPreference(prefs.getString(TWO_FINGER_DRAG_PREF_STRING, "scroll"));
         config.invertScrollDirection = true;
 
         return config;

@@ -203,6 +203,11 @@
     <string name="summary_checkbox_mouse_nav_buttons">Enabling this option may break right clicking on some buggy devices</string>
     <string name="title_checkbox_enable_pan_zoom">Enable zoom and pan</string>
     <string name="summary_checkbox_enable_pan_zoom">Show a button while streaming that toggles navigation mode. In navigation mode, pinch to zoom and drag to pan the video without sending input to the host. Useful for remote desktop usage on small screens.</string>
+    <string name="title_two_finger_drag">Two-finger drag</string>
+    <string name="summary_two_finger_drag">%s. Pinch to zoom in all modes.</string>
+    <string name="two_finger_drag_scroll">Scroll on host</string>
+    <string name="two_finger_drag_pan">Pan locally</string>
+    <string name="two_finger_drag_automatic">Automatic (pan when zoomed)</string>
     <string name="pan_zoom_toggle_description">Toggle zoom and pan navigation mode</string>
     <string name="quick_menu_open_description">Open quick menu</string>
     <string name="quick_menu_close_description">Close quick menu</string>
