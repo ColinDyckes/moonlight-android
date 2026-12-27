@@ -1,0 +1,52 @@
+name: Moonshine gesture test APK
+on:
+  push:
+    branches:
+      - build/gesture-pan-test
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exercise gesture handler with simulated touch events
+        run: |
+          mkdir -p /tmp/gesture-test-classes
+          javac -d /tmp/gesture-test-classes $(find tools/gesture-test -name '*.java') \
+            app/src/main/java/com/limelight/preferences/TwoFingerDragMode.java \
+            app/src/main/java/com/limelight/ui/StreamPanZoomHandler.java
+          java -cp /tmp/gesture-test-classes GestureTest
+      - name: Install Android toolchain
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;29.0.14206865"
+      - name: Assemble signed debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleNonRootDebug
+      - name: Verify signing and package
+        run: |
+          APK=app/build/outputs/apk/nonRoot/debug/app-nonRoot-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | head -5
+          mkdir -p artifacts
+          cp "$APK" artifacts/Moonshine_Gesture_0.1.0.apk
+          cd artifacts
+          sha256sum Moonshine_Gesture_0.1.0.apk > Moonshine_Gesture_0.1.0.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moonshine-Gesture-0.1.0
+          path: artifacts/
+          if-no-files-found: error
